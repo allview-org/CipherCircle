@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta
+      name="description"
+      content="密圈（CipherCircle）Evaluation Kit 互動沙盒第一版原型（內部原型｜文案草稿待審核）。"
+    />
+    <title>密圈（CipherCircle）Evaluation Kit｜互動沙盒（草案）</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <div class="site-top">
+    <div class="site-banner" role="status" data-i18n="siteBanner">內部原型｜文案草稿待審核</div>
+    <a class="skip-link" href="#main" data-i18n="skipToContent">跳至主要內容</a>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="logo-mark" viewBox="0 0 36 36" role="img" aria-label="密圈 CipherCircle">
+          <title>密圈 CipherCircle</title>
+          <circle cx="18" cy="18" r="16" fill="#0d3b66" stroke="#f4a261" stroke-width="1.6" />
+          <circle cx="18" cy="18" r="8.5" fill="none" stroke="#7fd6cb" stroke-width="1.4" />
+          <path
+            d="M13.5 18.2c0-2.4 1.9-4.3 4.5-4.3s4.5 1.9 4.5 4.3c0 1.5-.7 2.7-1.8 3.5v1.6c0 .7-.6 1.3-1.3 1.3h-2.8c-.7 0-1.3-.6-1.3-1.3v-1.6c-1.1-.8-1.8-2-1.8-3.5z"
+            fill="none"
+            stroke="#f8f9fa"
+            stroke-width="1.3"
+          />
+        </svg>
+        <div class="brand-text">
+          <div class="brand-name">
+            <span data-i18n="brand">密圈（CipherCircle）</span>
+            <span class="badge" data-i18n="draftBadge">草案</span>
+          </div>
+          <div class="brand-sub">
+            <span data-i18n="kitName">Evaluation Kit 互動沙盒</span>
+            ·
+            <span data-i18n="kitVersion">第一版原型</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="badge badge-demo" data-i18n="demoDataBadge">示範資料</span>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" id="btn-zh" aria-pressed="true" data-i18n="langZh">繁中</button>
+          <button type="button" id="btn-en" aria-pressed="false" data-i18n="langEn">EN</button>
+        </div>
+      </div>
+    </header>
+    </div>
+
+    <main id="main">
+      <section id="screen-landing" class="screen active" data-screen="landing">
+        <div class="hero">
+          <p class="kicker" data-i18n="heroKicker"></p>
+          <h1 data-i18n="heroTitle"></h1>
+          <p class="lead" data-i18n="heroLead"></p>
+          <p class="trust-line" data-i18n="trustLine"></p>
+          <p class="fine-print" data-i18n="heroNote"></p>
+          <div class="cta-row">
+            <button type="button" class="btn btn-primary" id="cta-trial" data-i18n="ctaTrial"></button>
+            <p class="fine-print" data-i18n="ctaHint"></p>
+          </div>
+        </div>
+        <div class="features">
+          <article class="card">
+            <h3 data-i18n="feature1Title"></h3>
+            <p data-i18n="feature1Body"></p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="feature2Title"></h3>
+            <p data-i18n="feature2Body"></p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="feature3Title"></h3>
+            <p data-i18n="feature3Body"></p>
+          </article>
+        </div>
+      </section>
+
+      <section id="screen-scenario" class="screen" data-screen="scenario" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="pick-title"></h2>
+            <p class="lead" id="pick-micro"></p>
+            <p class="fine-print" id="pick-sub"></p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-small" id="btn-back-landing" data-i18n="pickBack"></button>
+        </div>
+        <div class="choice-grid choice-grid-3" id="choice-grid"></div>
+      </section>
+
+      <section id="screen-demo" class="screen" data-screen="demo" data-phase="idle" hidden>
+        <div class="demo-top">
+          <div class="progress-block">
+            <div class="ring" id="demo-ring" aria-hidden="true"><span id="demo-ring-num">30</span></div>
+            <div class="progress-copy">
+              <strong data-i18n="demoProgressLabel"></strong>
+              <span id="demo-countdown"></span>
+              <p data-i18n="demoDurationNote"></p>
+            </div>
+          </div>
+          <div class="demo-actions">
+            <span class="badge badge-demo" data-i18n="demoDataBadge"></span>
+            <button type="button" class="btn btn-ghost btn-small" id="btn-skip" data-i18n="skipToAnalysis"></button>
+          </div>
+        </div>
+
+        <ol class="step-bar" id="step-bar" aria-label="Demo steps">
+          <li data-step="1" class="is-on">① <span data-step-label="1"></span></li>
+          <li data-step="2">② <span data-step-label="2"></span></li>
+          <li data-step="3">③ <span data-step-label="3"></span></li>
+          <li data-step="4">④ <span data-step-label="4"></span></li>
+        </ol>
+        <div class="step-copy">
+          <p class="step-micro" id="step-micro"></p>
+          <p class="fine-print" id="step-sub"></p>
+          <span class="badge badge-sim" id="lock-sim-badge" hidden data-i18n="simBadgeLock">示意動畫</span>
+        </div>
+
+        <div class="dual" id="dual-view">
+          <article class="pane pane-left" aria-labelledby="left-title">
+            <div class="pane-head">
+              <h3 id="left-title">
+                <span data-i18n="leftTitle"></span>
+                <span class="badge badge-warn" data-i18n="leftExposed"></span>
+              </h3>
+              <p data-i18n="leftSubtitle"></p>
+            </div>
+            <div class="chat" id="chat-left" aria-live="polite"></div>
+            <div class="server-log" id="log-left">
+              <div class="log-title" data-i18n="leftServerLog"></div>
+            </div>
+          </article>
+
+          <article class="pane pane-right" aria-labelledby="right-title">
+            <div class="pane-head">
+              <h3 id="right-title">
+                <span data-i18n="rightTitle"></span>
+                <span class="badge badge-demo" data-i18n="rightLocal"></span>
+              </h3>
+              <p data-i18n="rightSubtitle"></p>
+            </div>
+            <div class="chat" id="chat-right" aria-live="polite"></div>
+            <p class="pane-caption" data-i18n="clientCaption"></p>
+            <div class="server-log" id="log-right">
+              <div class="log-title" data-i18n="rightServerLog"></div>
+            </div>
+          </article>
+        </div>
+
+        <section class="matching" id="matching-panel" aria-labelledby="matching-title" hidden>
+          <h3 id="matching-title">
+            <span data-i18n="matchingTitle"></span>
+            <span class="badge badge-sim" data-i18n="simBadge">示意動畫（模擬密態運算）</span>
+          </h3>
+          <p class="lead-sim" data-i18n="matchingLead"></p>
+          <div class="vectors">
+            <div class="vector">
+              <h4 data-i18n="matchingVecA"></h4>
+              <div class="cells" id="vec-a"></div>
+            </div>
+            <div class="compare-col" aria-hidden="true">↕</div>
+            <div class="vector">
+              <h4 data-i18n="matchingVecB"></h4>
+              <div class="cells" id="vec-b"></div>
+            </div>
+          </div>
+          <div class="matching-status">
+            <span id="matching-status"></span>
+            <span class="sim-score" id="matching-score" hidden></span>
+            <button type="button" class="btn btn-primary btn-small" id="btn-result" hidden data-i18n="viewResult"></button>
+          </div>
+        </section>
+      </section>
+
+      <section id="screen-result" class="screen" data-screen="result" hidden>
+        <div class="result-wrap">
+          <article class="score-card">
+            <p class="kicker" data-i18n="resultKicker"></p>
+            <h2 data-i18n="resultTitle"></h2>
+            <div class="gauge" id="score-gauge">
+              <div class="gauge-inner">
+                <span class="num" id="score-num">0</span>
+                <span class="den" data-i18n="resultOutOf"></span>
+              </div>
+            </div>
+            <div class="score-badges">
+              <span class="badge badge-demo" id="demo-value-badge">示範值</span>
+              <span class="result-level" id="result-badge"></span>
+            </div>
+            <p class="fine-print" style="margin-top: 0.8rem" data-i18n="resultDisclaimer"></p>
+          </article>
+          <div>
+            <h3 class="field-label" data-i18n="signalsLabel"></h3>
+            <ul class="signal-list" id="signal-list"></ul>
+            <h3 class="field-label" data-i18n="conclusionLabel"></h3>
+            <p class="result-note" id="result-conclusion"></p>
+            <h3 class="field-label" data-i18n="nextStepLabel"></h3>
+            <p class="result-note" id="result-next"></p>
+            <p class="fine-print" id="result-privacy"></p>
+            <p class="fine-print" id="result-note-extra"></p>
+            <p class="card-footer" id="card-footer"></p>
+            <div class="result-actions">
+              <button type="button" class="btn btn-primary" id="btn-other" data-i18n="tryOther"></button>
+              <button type="button" class="btn btn-ghost" id="btn-replay" data-i18n="replay"></button>
+              <button type="button" class="btn btn-ghost" id="btn-home" data-i18n="backHome"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <div data-i18n="footerDraft"></div>
+      <div data-i18n="footerLegal"></div>
+      <div data-i18n="footerNoDeploy"></div>
+    </footer>
+
+    <script src="js/copy.js"></script>
+    <script src="js/prebaked.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
