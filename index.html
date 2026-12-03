@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="VeritasHE：密圈 CipherCircle 的瀏覽器外掛模組，為企業辨識對話另一端的身分與內容風險。" />
-    <title>密圈 CipherCircle｜VeritasHE 企業防詐檢查</title>
+    <meta name="description" content="VeritasHE 是密圈 CipherCircle 的防詐模組，以瀏覽器 Plugin 為主要入口：先快速檢查，再深度 FHE 檢查，並可選擇附上零知識證明。" />
+    <title>VeritasHE｜密圈 CipherCircle 防詐模組</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
@@ -41,6 +41,7 @@
       <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16.5" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.4c2.6-.3 4.9 1.2 5.6 4.6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
       <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
       <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 14c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19.5h16M6 16l4-5 3.5 3L19 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h4v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8.5 4.5L12 13 3.5 8.5Z M3.5 12.5 12 17l8.5-4.5M3.5 16.5 12 21l8.5-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
       <symbol id="appraiser" viewBox="0 0 400 420">
@@ -79,6 +80,7 @@
     </header>
 
     <main id="main" tabindex="-1">
+      <div class="err-banner" id="err-banner" role="alert" hidden><span id="err-text"></span><span class="err-actions"><button type="button" class="btn btn-ghost btn-small" id="err-retry" data-i18n="replay"></button><button type="button" class="btn btn-ghost btn-small" id="err-back" data-i18n="errBack"></button></span></div>
       <!-- LANDING -->
       <section class="screen active" id="screen-landing" data-screen="landing">
         <div class="hero">
@@ -86,11 +88,15 @@
             <p class="kicker" data-i18n="heroKicker"></p>
             <h1 data-i18n="heroTitle"></h1>
             <p class="lead" data-i18n="heroLead"></p>
-            <p class="audience" data-i18n="heroAudience"></p>
-            <div class="cta-row">
-              <button type="button" class="btn btn-primary" id="cta-start" data-i18n="ctaPrimary"></button>
-              <a class="btn btn-ghost" href="#tiers" data-i18n="ctaSecondary"></a>
+                        <div class="cta-row">
+              <button type="button" class="btn btn-primary btn-try" id="cta-try"><span data-i18n="ctaTry"></span><small id="cta-try-scn"></small></button>
+              <button type="button" class="btn btn-ghost" id="cta-start" data-i18n="ctaPrimary"></button>
             </div>
+            <div class="try-pick" role="radiogroup" aria-labelledby="try-pick-label">
+              <span id="try-pick-label" data-i18n="tryPickLabel"></span>
+              <div class="try-chips" id="try-chips"></div>
+            </div>
+            <p class="try-note" data-i18n="ctaTryNote"></p>
             <ul class="trust-row">
               <li><svg aria-hidden="true"><use href="#i-lock" /></svg><span data-i18n="trust1"></span></li>
               <li><svg aria-hidden="true"><use href="#i-layers" /></svg><span data-i18n="trust2"></span></li>
@@ -121,18 +127,21 @@
           <div class="tier-cards">
             <article class="tier-card">
               <div class="tier-icon"><svg aria-hidden="true"><use href="#i-bolt" /></svg><span>L1</span></div>
+              <span class="tier-tag" data-i18n="tierL1Tag"></span>
               <h3 data-i18n="tierL1Name"></h3>
               <p data-i18n="tierL1Body"></p>
             </article>
             <div class="tier-arrow" aria-hidden="true">→</div>
             <article class="tier-card">
               <div class="tier-icon"><svg aria-hidden="true"><use href="#i-layers" /></svg><span>L2</span></div>
+              <span class="tier-tag" data-i18n="tierL2Tag"></span>
               <h3 data-i18n="tierL2Name"></h3>
               <p data-i18n="tierL2Body"></p>
             </article>
             <div class="tier-arrow" aria-hidden="true">→</div>
             <article class="tier-card tier-card-gold">
               <div class="tier-icon gold"><svg aria-hidden="true" viewBox="0 0 48 48"><use href="#i-shield" /></svg><span>L3</span></div>
+              <span class="tier-tag" data-i18n="tierL3Tag"></span>
               <h3 data-i18n="tierL3Name"></h3>
               <p data-i18n="tierL3Body"></p>
             </article>
@@ -141,11 +150,14 @@
 
         <section class="band" aria-labelledby="how-title">
           <h2 id="how-title" data-i18n="howTitle"></h2>
+          <p class="band-lead" data-i18n="howLead"></p>
           <ol class="how-row">
             <li><span class="how-num">1</span><strong data-i18n="how1T"></strong><span data-i18n="how1B"></span></li>
             <li><span class="how-num">2</span><strong data-i18n="how2T"></strong><span data-i18n="how2B"></span></li>
             <li><span class="how-num">3</span><strong data-i18n="how3T"></strong><span data-i18n="how3B"></span></li>
             <li><span class="how-num">4</span><strong data-i18n="how4T"></strong><span data-i18n="how4B"></span></li>
+            <li><span class="how-num">5</span><strong data-i18n="how5T"></strong><span data-i18n="how5B"></span></li>
+            <li class="how-opt"><span class="how-num gold">6</span><strong data-i18n="how6T"></strong><span data-i18n="how6B"></span></li>
           </ol>
         </section>
 
@@ -162,21 +174,21 @@
           <div>
             <h2 data-i18n="pickTitle"></h2>
             <p class="band-lead" data-i18n="pickLead"></p>
+            <p class="pick-hint" data-i18n="pickHint"></p>
           </div>
           <button type="button" class="btn btn-ghost btn-small" id="btn-pick-back" data-i18n="back"></button>
         </div>
-        <h3 class="group-title" data-i18n="pickEnterprise"></h3>
+        <div class="ctx-tabs" id="ctx-tabs" role="radiogroup" data-i18n-aria="pickTitle"></div>
         <div class="choice-grid" id="choice-enterprise" role="radiogroup" aria-labelledby="choice-enterprise-label"></div>
         <h3 class="group-title muted" data-i18n="pickConsumer"></h3>
         <div class="choice-grid choice-grid-small" id="choice-consumer" role="radiogroup"></div>
 
+        <p class="pick-empty" id="pick-empty" role="status" hidden data-i18n="emptyScenario"></p>
         <div class="tier-picker">
           <h3 class="group-title" id="tier-pick-title" data-i18n="tierPickTitle"></h3>
           <div class="segmented" role="radiogroup" aria-labelledby="tier-pick-title" id="tier-seg">
             <button type="button" role="radio" data-tier="l1" data-i18n="tierOptL1"></button>
             <button type="button" role="radio" data-tier="l2" data-i18n="tierOptL2"></button>
-            <button type="button" role="radio" data-tier="l3" data-i18n="tierOptL3"></button>
-            <button type="button" role="radio" data-tier="auto" data-i18n="tierOptAuto"></button>
           </div>
           <p class="tier-hint" id="tier-hint" aria-live="polite"></p>
           <button type="button" class="btn btn-primary" id="btn-start" data-i18n="startCheck"></button>
@@ -193,7 +205,7 @@
               <p class="run-context" id="run-context"></p>
             </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-small" id="btn-skip" data-i18n="skip"></button>
+          <div class="run-actions"><span class="elapsed" id="elapsed" aria-live="off"></span><button type="button" class="btn btn-ghost btn-small" id="btn-skip" data-i18n="skip"></button></div>
         </div>
         <ol class="step-bar" id="step-bar" aria-label="Steps"></ol>
         <div class="phase-line" aria-live="polite">
@@ -204,8 +216,8 @@
         <div class="dual">
           <article class="pane pane-left" aria-labelledby="left-title">
             <header class="pane-head">
-              <h3 id="left-title"><span data-i18n="leftTitle"></span> <span class="chip chip-teal" data-i18n="leftTag"></span></h3>
-              <p data-i18n="leftSub"></p>
+              <span class="pane-step">A</span><h3 id="left-title"><span data-i18n="leftTitle"></span> <span class="chip chip-teal" data-i18n="leftTag"></span></h3>
+              <p id="left-sub" data-i18n="leftSub"></p>
             </header>
             <div class="context-bar" id="context-bar"></div>
             <div class="chat" id="chat"></div>
@@ -215,11 +227,12 @@
             <div class="channel-line"></div>
             <i></i><i></i><i></i><i></i><i></i><i></i>
             <div class="gate"><svg><use href="#i-lock" /></svg></div>
+            <span class="channel-label" data-i18n="channelLabel"></span>
           </div>
 
           <article class="pane pane-right" aria-labelledby="right-title">
             <header class="pane-head">
-              <h3 id="right-title"><span data-i18n="rightTitle"></span> <span class="chip chip-gold" data-i18n="rightTag"></span></h3>
+              <span class="pane-step">B</span><h3 id="right-title"><span data-i18n="rightTitle"></span> <span class="chip chip-gold" data-i18n="rightTag"></span></h3>
               <p data-i18n="rightSub"></p>
             </header>
             <div class="server-log">
@@ -235,9 +248,9 @@
                 <div class="stage-done" id="stage-done"></div>
                 <div class="stage stage-l1" id="stage-l1" hidden>
                   <h4 data-i18n="analyzerTitle"></h4>
-                  <div class="vec"><span class="vec-label" data-i18n="vecA"></span><div class="cells" id="vec-a"></div></div>
-                  <div class="vec-compare" aria-hidden="true">⇅</div>
-                  <div class="vec"><span class="vec-label" data-i18n="vecB"></span><div class="cells" id="vec-b"></div></div>
+                  <div class="cmp-head"><span data-i18n="cmpModel"></span><span aria-hidden="true">⇄</span><span data-i18n="cmpConvo"></span><span data-i18n="cmpResult"></span></div>
+                  <div class="cmp-rows" id="cmp-rows"></div>
+                  <div class="cmp-score" id="cmp-score"><span data-i18n="cmpScore"></span><code id="cmp-score-val"></code></div>
                 </div>
                 <div class="stage stage-l2" id="stage-l2" hidden>
                   <div class="queue"><span class="vec-label" data-i18n="queueLabel"></span><div class="queue-blocks" id="queue"></div></div>
@@ -274,8 +287,9 @@
               </svg>
               <div class="gauge-num"><span id="score-num">0</span><small data-i18n="outOf"></small></div>
             </div>
+            <p class="level-cap" data-i18n="riskLabel"></p>
             <p class="level" id="result-level"></p>
-            <ul class="tier-chips" id="tier-chips"></ul>
+            <p class="layers-done" id="layers-done"></p>
             <button type="button" class="zkp-badge" id="zkp-badge" aria-haspopup="dialog">
               <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-shield" /></svg>
               <span class="zkp-badge-text">
@@ -285,16 +299,17 @@
             </button>
           </article>
           <div class="result-body">
-            <h3 class="field-label" data-i18n="labelsTitle"></h3>
-            <ul class="risk-chips" id="risk-chips"></ul>
             <h3 class="field-label" data-i18n="signalsTitle"></h3>
             <ul class="signal-list" id="signal-list"></ul>
+            <h3 class="field-label" data-i18n="breakdownTitle"></h3>
+            <div class="breakdown" id="breakdown"></div>
             <h3 class="field-label" data-i18n="conclusionTitle"></h3>
             <p class="result-text" id="result-conclusion"></p>
             <h3 class="field-label" data-i18n="nextTitle"></h3>
-            <p class="result-text" id="result-next"></p>
+            <ul class="action-list" id="result-next"></ul>
             <div class="upgrade-row" id="upgrade-row"></div>
             <p class="result-foot" data-i18n="resultFoot"></p>
+            <p class="result-foot privacy" data-i18n="privacyNote"></p>
             <div class="result-actions">
               <button type="button" class="btn btn-ghost" id="btn-other" data-i18n="tryOther"></button>
               <button type="button" class="btn btn-ghost" id="btn-replay" data-i18n="replay"></button>
@@ -311,6 +326,7 @@
         <h2 id="zkp-dialog-title" data-i18n="zkpPanelTitle"></h2>
       </div>
       <p class="zkp-dialog-text" id="zkp-dialog-text" data-i18n="zkpText"></p>
+      <ul class="zkp-points" id="zkp-points"></ul>
       <dl class="zkp-meta">
         <dt data-i18n="zkpIdLabel"></dt><dd id="zkp-id"></dd>
         <dt data-i18n="zkpTierLabel"></dt><dd data-i18n="zkpTierValue"></dd>
@@ -323,6 +339,7 @@
       <span data-i18n="footer2"></span>
     </footer>
 
+    <script src="data/veritashe-copy.js"></script>
     <script src="js/copy.js"></script>
     <script src="data/scenarios.js"></script>
     <script src="js/app.js"></script>
