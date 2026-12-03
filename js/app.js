@@ -1,510 +1,306 @@
 (function () {
   "use strict";
-
-  const DATA_URL = "data/evaluation-kit-scripts.v0.2.json";
-  const DEMO_SECONDS = 30;
-  const LOCK_MS = 2000;
-  const MATCH_MS = 3000;
-  const SCENARIO_EMOJI = {
-    romance_pig_butchering: "💘",
-    investment_group_scam: "📈",
-    real_human_control: "🙂",
-  };
-
+  const DATA = window.CC_DATA;
+  const COPY = window.CC_COPY;
   const params = new URLSearchParams(location.search);
-  const FAST = params.get("fast") === "1";
-  const timeScale = FAST ? 0.2 : 1;
-
-  const state = {
-    lang: "zh",
-    screen: "landing",
-    kit: null,
-    scenarioId: null,
-    timers: [],
-    raf: 0,
-    startedAt: 0,
-    durationMs: DEMO_SECONDS * 1000,
-    running: false,
-    phase: "idle",
-  };
-
+  const SCALE = params.get("fast") === "1" ? 0.15 : 1;
+  const T = { msg: 850, lockEach: 170, lockTail: 700, l1: 2800, l2Rail: 1700, l3: 3000, stamp: 700, toResult: 900 };
+  const ORDER = ["l1", "l2", "l3"];
+  const STEPS = [
+    { key: "scenario", label: "stepScenario" },
+    { key: "lock", label: "stepLock" },
+    { key: "l1", label: "stepL1" },
+    { key: "l2", label: "stepL2" },
+    { key: "l3", label: "stepL3", gold: true },
+    { key: "result", label: "stepResult" },
+  ];
+  const state = { lang: "zh", screen: "landing", scenarioId: "cs_refund", tier: "l1", done: {}, target: "l1", timers: [], phase: "idle", runToken: 0 };
   const $ = (id) => document.getElementById(id);
+  const t = (k) => { const p = COPY[state.lang] || COPY.zh; return p[k] != null ? p[k] : COPY.zh[k] != null ? COPY.zh[k] : k; };
+  const L = (obj, base) => obj[base + "_" + state.lang] != null ? obj[base + "_" + state.lang] : obj[base + "_zh"];
+  const LL = (o) => (o && (o[state.lang] || o.zh)) || "";
+  const scn = (id) => DATA.scenarios.find((s) => s.id === (id || state.scenarioId));
+  const icon = (name, cls) => '<svg aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + '><use href="#i-' + name + '"/></svg>';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  function t(key) {
-    const pack = window.CC_COPY[state.lang] || window.CC_COPY.zh;
-    return pack[key] != null ? pack[key] : window.CC_COPY.zh[key] || key;
-  }
-
-  function uxStep(n) {
-    const steps = (state.kit && state.kit.ux_steps) || [];
-    return steps.find((s) => s.step === n) || null;
-  }
-
-  function stepText(step, field) {
-    if (!step) return "";
-    const overrides = (window.CC_COPY.stepOverrides || {})[step.step] || {};
-    const langKey = state.lang === "en" ? field.replace(/_zh$/, "_en") : field;
-    return overrides[langKey] || overrides[field] || step[langKey] || step[field] || "";
-  }
-
-  function glyphFor(seq) {
-    const pack = window.CC_PREBAKED && window.CC_PREBAKED.messages;
-    const row = pack && pack[state.scenarioId] && pack[state.scenarioId][String(seq)];
-    return row || { b64: "••••••••", hex: "00000000", preview: "00000000" };
-  }
+  function later(fn, ms) { const tok = state.runToken; const id = setTimeout(() => { if (tok === state.runToken) fn(); }, ms * SCALE); state.timers.push(id); return id; }
+  function clearTimers() { state.timers.forEach(clearTimeout); state.timers = []; state.runToken++; }
 
   function applyCopy() {
-    document.documentElement.lang = state.lang === "en" ? "en" : "zh-Hant";
+    document.documentElement.lang = state.lang === "en" ? "en" : "zh-Hant-TW";
     document.title = t("metaTitle");
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const key = el.getAttribute("data-i18n");
-      const value = t(key);
-      if (value != null) el.textContent = value;
-    });
-    $("btn-zh").setAttribute("aria-pressed", state.lang === "zh" ? "true" : "false");
-    $("btn-en").setAttribute("aria-pressed", state.lang === "en" ? "true" : "false");
-    if (state.kit) {
-      renderScenarioPick();
-      refreshStepCopy(currentStepNumber());
-      if (state.screen === "demo") updateCountdownDisplay(remainingMs());
-      if (state.screen === "result" && state.scenarioId) fillResult(getScenario(state.scenarioId), false);
-    }
-  }
-
-  function currentStepNumber() {
-    if (state.phase === "play") return 1;
-    if (state.phase === "lock") return 2;
-    if (state.phase === "match") return 3;
-    if (state.phase === "result" || state.screen === "result") return 4;
-    return 1;
-  }
-
-  function setPhase(phase) {
-    state.phase = phase;
-    const demo = $("screen-demo");
-    if (demo) demo.setAttribute("data-phase", phase);
-    const lockBadge = $("lock-sim-badge");
-    if (lockBadge) {
-      const on = phase === "lock" || phase === "match";
-      lockBadge.hidden = !on;
-    }
+    document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.getAttribute("data-i18n")); });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))));
+    $("btn-zh").setAttribute("aria-pressed", String(state.lang === "zh"));
+    $("btn-en").setAttribute("aria-pressed", String(state.lang === "en"));
+    renderTeasers(); renderChoices(); renderTierHint();
+    if (state.screen === "run") { renderRunHead(); renderSteps(); setPhaseText(state.phase); rerenderChat(); }
+    if (state.screen === "result") fillResult(false);
   }
 
   function showScreen(name) {
     state.screen = name;
-    document.querySelectorAll(".screen").forEach((el) => {
-      const on = el.dataset.screen === name;
-      el.classList.toggle("active", on);
-      if (on) el.removeAttribute("hidden");
-      else el.setAttribute("hidden", "");
-    });
+    document.body.dataset.screen = name;
+    document.querySelectorAll(".screen").forEach((el) => { const on = el.dataset.screen === name; el.hidden = !on; el.classList.toggle("active", on); });
     window.scrollTo(0, 0);
   }
 
-  function clearTimers() {
-    state.timers.forEach((id) => clearTimeout(id));
-    state.timers = [];
-    if (state.raf) cancelAnimationFrame(state.raf);
-    state.raf = 0;
-    state.running = false;
+  /* landing + pick */
+  function renderTeasers() {
+    const box = $("scenario-teasers");
+    box.innerHTML = DATA.scenarios.filter((s) => s.group === "enterprise").map((s) =>
+      '<button type="button" class="teaser" data-id="' + s.id + '"><span class="ic">' + icon(s.icon) + "</span><strong>" + esc(L(s, "title")) + "</strong><span>" + esc(L(s, "sub")) + "</span></button>").join("");
+    box.querySelectorAll(".teaser").forEach((b) => b.addEventListener("click", () => { state.scenarioId = b.dataset.id; openPick(); }));
   }
-
-  function later(fn, ms) {
-    const id = setTimeout(fn, ms * timeScale);
-    state.timers.push(id);
-    return id;
+  function renderChoices() {
+    const mk = (group, el) => {
+      el.innerHTML = DATA.scenarios.filter((s) => s.group === group).map((s) =>
+        '<button type="button" role="radio" class="choice" data-id="' + s.id + '" aria-checked="' + (s.id === state.scenarioId) + '"><span class="ic">' + icon(s.icon) + "</span><strong>" + esc(L(s, "title")) + '</strong><span class="sub">' + esc(L(s, "sub")) + "</span></button>").join("");
+      el.querySelectorAll(".choice").forEach((b) => b.addEventListener("click", () => { state.scenarioId = b.dataset.id; renderChoices(); }));
+    };
+    mk("enterprise", $("choice-enterprise"));
+    mk("consumer", $("choice-consumer"));
+    document.querySelectorAll("#tier-seg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tier === state.tier)));
   }
-
-  function remainingMs() {
-    return Math.max(0, state.durationMs - (performance.now() - state.startedAt));
+  function renderTierHint() {
+    const map = { l1: "tierHintL1", l2: "tierHintL2", l3: "tierHintL3", auto: "tierHintAuto" };
+    $("tier-hint").textContent = t(map[state.tier]);
   }
+  function openPick() { clearTimers(); showScreen("pick"); renderChoices(); renderTierHint(); }
 
-  function updateCountdownDisplay(ms) {
-    const sec = Math.ceil(ms / 1000);
-    const pct = 1 - ms / state.durationMs;
-    $("demo-ring").style.setProperty("--p", String(Math.min(100, Math.max(0, pct * 100))));
-    $("demo-ring-num").textContent = String(sec);
-    $("demo-countdown").textContent = t("demoSecondsLeft").replace("{n}", String(sec));
+  /* run screen */
+  function renderRunHead() {
+    const s = scn();
+    $("run-icon").innerHTML = icon(s.icon);
+    $("run-title").textContent = L(s, "title");
+    $("run-context").textContent = L(s, "context");
+    $("context-bar").textContent = L(s, "context");
   }
-
-  function tick() {
-    if (!state.running) return;
-    const ms = remainingMs();
-    updateCountdownDisplay(ms);
-    if (ms <= 0) {
-      state.running = false;
-      return;
-    }
-    state.raf = requestAnimationFrame(tick);
+  function enabledSteps() {
+    const tgt = state.target;
+    return { scenario: 1, lock: 1, l1: 1, l2: tgt !== "l1", l3: tgt === "l3", result: 1 };
   }
-
-  function getScenario(id) {
-    return ((state.kit && state.kit.scenarios) || []).find((s) => s.id === id);
+  function renderSteps() {
+    const en = enabledSteps();
+    const cur = state.phase === "play" ? "scenario" : state.phase === "done" ? "result" : state.phase;
+    const idx = STEPS.findIndex((s) => s.key === cur);
+    $("step-bar").innerHTML = STEPS.map((s, i) => {
+      const cls = [];
+      if (!en[s.key]) cls.push("is-off");
+      else if (i < idx || (state.phase === "done" && i <= idx)) cls.push("is-done");
+      else if (i === idx) cls.push("is-on");
+      if (s.gold) cls.push("gold");
+      return '<li data-n="' + (i + 1) + '" class="' + cls.join(" ") + '"' + (i === idx ? ' aria-current="step"' : "") + (!en[s.key] ? ' title="' + esc(t("stepOff")) + '" aria-disabled="true"' : "") + ">" + esc(t(s.label)) + "</li>";
+    }).join("");
   }
-
-  function scenarioTitle(sc) {
-    return state.lang === "en" ? sc.title_en : sc.title_zh;
+  const PHASE_TEXT = { play: ["phasePlay", "phasePlaySub"], lock: ["phaseLock", "phaseLockSub"], l1: ["phaseL1", "phaseL1Sub"], l2: ["phaseL2", "phaseL2Sub"], l3: ["phaseL3", "phaseL3Sub"], done: ["phaseDone", ""] };
+  function setPhaseText(p) {
+    const pt = PHASE_TEXT[p] || ["", ""];
+    $("phase-title").textContent = pt[0] ? t(pt[0]) : "";
+    $("phase-sub").textContent = pt[1] ? t(pt[1]) : "";
   }
-
-  function msgText(msg) {
-    return state.lang === "en" ? msg.text_en : msg.text_zh;
+  function setPhase(p) {
+    state.phase = p;
+    $("screen-run").dataset.phase = p;
+    setPhaseText(p); renderSteps();
+    ["l1", "l2", "l3"].forEach((k) => { $("stage-" + k).hidden = k !== p; });
+    renderStageDone();
   }
-
-  function speakerLabel(msg) {
-    if (msg.speaker === "me") return t("youLabel");
-    return msg.speaker_label_zh || t("peerLabel");
+  function renderStageDone() {
+    const s = scn();
+    const names = { l1: "L1", l2: "L2 FHE", l3: "L3 ZKP" };
+    $("stage-done").innerHTML = ORDER.filter((k) => state.done[k]).map((k) =>
+      '<span class="chip' + (k === "l3" ? " chip-gold" : "") + '">✓ ' + names[k] + "</span>").join("");
+    const showInterim = state.done.l1 && !state.done.l2 && (state.phase === "l2" || state.phase === "l3");
+    $("interim").hidden = !showInterim;
+    if (showInterim) $("interim").innerHTML = esc(t("l1Interim")) + "<b>" + s.result.l1.score + "</b>" + esc(t("outOf"));
   }
-
-  function renderScenarioPick() {
-    if (!state.kit) return;
-    const s1 = uxStep(1);
-    if (s1) {
-      $("pick-title").textContent = state.lang === "en" ? "Choose a scenario" : s1.title_zh;
-      $("pick-micro").textContent = stepText(s1, "microcopy_zh");
-      $("pick-sub").textContent = stepText(s1, "subcopy_zh");
-    }
-    const grid = $("choice-grid");
-    grid.innerHTML = "";
-    state.kit.scenarios.forEach((sc) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "choice";
-      btn.dataset.scenario = sc.id;
-      const emoji = document.createElement("span");
-      emoji.className = "emoji";
-      emoji.textContent = SCENARIO_EMOJI[sc.id] || "💬";
-      const h3 = document.createElement("h3");
-      h3.textContent = scenarioTitle(sc);
-      const tag = document.createElement("span");
-      tag.className = "meta";
-      tag.textContent = sc.tag || t("demoDataBadge");
-      btn.appendChild(emoji);
-      btn.appendChild(h3);
-      btn.appendChild(tag);
-      btn.addEventListener("click", () => startDemo(sc.id));
-      grid.appendChild(btn);
+  function bubbleHTML(m, locked) {
+    return '<div class="msg ' + (m.speaker === "me" ? "me" : "other") + (locked ? " locked" : "") + '" data-seq="' + m.seq + '"><span class="who">' + esc(L(m, "label")) + '</span><span class="txt">' + esc(L(m, "text")) + '</span><span class="gly">' + icon("lock") + esc(m.glyph) + "</span></div>";
+  }
+  function rerenderChat() {
+    const s = scn();
+    $("chat").querySelectorAll(".msg").forEach((el) => {
+      const m = s.messages.find((x) => x.seq === +el.dataset.seq);
+      el.querySelector(".who").textContent = L(m, "label");
+      el.querySelector(".txt").textContent = L(m, "text");
     });
   }
-
-  function resetDemoLogs() {
-    $("chat-left").innerHTML = "";
-    $("chat-right").innerHTML = "";
-    $("log-left").innerHTML = '<div class="log-title"></div>';
-    $("log-right").innerHTML = '<div class="log-title"></div>';
-    $("log-left").querySelector(".log-title").textContent = t("leftServerLog");
-    $("log-right").querySelector(".log-title").textContent = t("rightServerLog");
-    $("vec-a").innerHTML = "";
-    $("vec-b").innerHTML = "";
-    $("matching-score").hidden = true;
-    $("matching-score").textContent = "";
-    $("btn-result").hidden = true;
-    $("matching-panel").hidden = true;
-    $("matching-panel").classList.remove("is-live");
-    $("btn-skip").hidden = false;
-    setMatchingStatus("matchingStatusIdle");
-  }
-
-  function setStep(n) {
-    document.querySelectorAll("#step-bar li").forEach((li) => {
-      li.classList.toggle("is-on", Number(li.dataset.step) === n);
-    });
-    document.querySelectorAll("[data-step-label]").forEach((span) => {
-      const step = uxStep(Number(span.getAttribute("data-step-label")));
-      if (step) span.textContent = step.title_zh;
-    });
-    refreshStepCopy(n);
-  }
-
-  function refreshStepCopy(n) {
-    const step = uxStep(n);
-    if (!step) return;
-    $("step-micro").textContent = stepText(step, "microcopy_zh");
-    $("step-sub").textContent = stepText(step, "subcopy_zh");
-  }
-
-  function setMatchingStatus(key) {
-    const el = $("matching-status");
-    el.dataset.key = key;
-    el.textContent = t(key);
-  }
-
-  async function startDemo(scenarioId) {
-    clearTimers();
-    const scenario = getScenario(scenarioId);
-    if (!scenario) return;
-    state.scenarioId = scenarioId;
-    setPhase("play");
-    resetDemoLogs();
-    showScreen("demo");
-    setStep(1);
-    state.startedAt = performance.now();
-    state.durationMs = DEMO_SECONDS * 1000 * timeScale;
-    state.running = true;
-    updateCountdownDisplay(state.durationMs);
-    state.raf = requestAnimationFrame(tick);
-
-    let acc = 0;
-    scenario.messages.forEach((msg) => {
-      acc += msg.delay_ms || 1300;
-      later(() => playMessage(msg), acc);
-    });
-    later(() => runLock(scenario), acc + 200);
-  }
-
-  function messageAlreadyShown(msg) {
-    return !!$("chat-right").querySelector('.bubble[data-seq="' + msg.seq + '"]');
-  }
-
-  function playMessage(msg) {
-    if (state.screen !== "demo") return;
-    if (state.phase !== "play" && state.phase !== "lock") return;
-    if (messageAlreadyShown(msg)) return;
-    const text = msgText(msg);
-    const from = msg.speaker === "me" ? "you" : "peer";
-    appendBubble($("chat-left"), from, text, msg, false);
-    appendBubble($("chat-right"), from, text, msg, true);
-    appendLog($("log-left"), "plain", text);
-  }
-
-  function appendBubble(chatEl, from, text, msg, track) {
-    const div = document.createElement("div");
-    div.className = "bubble " + (from === "you" ? "you" : "peer");
-    if (track && msg) div.dataset.seq = String(msg.seq);
-    const who = document.createElement("span");
-    who.className = "who";
-    who.textContent = speakerLabel(msg);
-    div.appendChild(who);
-    const body = document.createElement("span");
-    body.className = "bubble-text";
-    body.textContent = text;
-    div.appendChild(body);
-    chatEl.appendChild(div);
-    chatEl.scrollTop = chatEl.scrollHeight;
-    return div;
-  }
-
-  function appendLog(logEl, kind, text) {
-    const line = document.createElement("div");
-    line.className = "log-line " + kind + " is-new";
-    const time = document.createElement("time");
+  function logRow(text) {
+    const rows = $("log-rows");
     const d = new Date();
-    time.textContent =
-      String(d.getHours()).padStart(2, "0") +
-      ":" +
-      String(d.getMinutes()).padStart(2, "0") +
-      ":" +
-      String(d.getSeconds()).padStart(2, "0");
-    const body = document.createElement("span");
-    body.textContent = text;
-    line.appendChild(time);
-    line.appendChild(body);
-    logEl.appendChild(line);
-    logEl.scrollTop = logEl.scrollHeight;
-    later(() => line.classList.remove("is-new"), 1200);
+    const ts = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+    const div = document.createElement("div");
+    div.innerHTML = "<time>" + ts + "</time>" + esc(text);
+    rows.appendChild(div);
+    while (rows.children.length > 7) rows.removeChild(rows.firstChild);
+  }
+  function resetAnalyzer() {
+    const s = scn();
+    $("log-rows").innerHTML = "";
+    $("vec-a").innerHTML = s.vec.slice(0, 8).map((v) => "<span>" + v + "</span>").join("");
+    $("vec-b").innerHTML = s.vec.slice(8).map((v) => "<span>" + v + "</span>").join("");
+    $("queue").innerHTML = "<span></span>".repeat(6);
+    document.querySelectorAll(".rail").forEach((r) => { r.classList.remove("on", "done"); const i = r.querySelector("i"); i.style.transition = "none"; i.style.width = "0"; });
+    buildCircuit();
+    $("proof-stamp").classList.remove("show");
+  }
+  function buildCircuit() {
+    const svg = $("circuit");
+    const cols = [20, 75, 130, 185, 240];
+    const nodes = [];
+    cols.forEach((x, ci) => { const n = ci === 0 || ci === 4 ? 2 : 3; for (let r = 0; r < n; r++) nodes.push({ x, y: n === 2 ? 35 + r * 40 : 18 + r * 37, c: ci }); });
+    let lines = "";
+    nodes.forEach((a, i) => nodes.forEach((b, j) => { if (b.c === a.c + 1 && (i + j) % 2 === 0) lines += '<line data-c="' + a.c + '" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>'; }));
+    svg.innerHTML = lines + nodes.map((n) => '<circle data-c="' + n.c + '" cx="' + n.x + '" cy="' + n.y + '" r="7"/>').join("");
   }
 
-  function ensureAllMessages(scenario) {
-    scenario.messages.forEach((msg) => playMessage(msg));
-  }
-
-  function runLock(scenario) {
-    if (state.screen !== "demo") return;
-    setPhase("lock");
-    $("btn-skip").hidden = true;
-    setStep(2);
-    ensureAllMessages(scenario);
-    $("chat-left").scrollTop = 0;
-    $("chat-right").scrollTop = 0;
-    const bubbles = Array.from($("chat-right").querySelectorAll(".bubble[data-seq]"));
-    const slot = bubbles.length ? LOCK_MS / bubbles.length : LOCK_MS;
-    bubbles.forEach((bubble, i) => {
-      later(() => {
-        const seq = bubble.dataset.seq;
-        const glyph = glyphFor(seq);
-        const body = bubble.querySelector(".bubble-text");
-        if (body) body.textContent = "🔒 " + glyph.b64 + "…";
-        bubble.classList.add("locked-bubble");
-        appendLog($("log-right"), "cipher", t("glyphLabel") + "  " + glyph.b64.slice(0, 44) + "…");
-      }, slot * i);
-    });
-    later(() => runMatching(scenario), LOCK_MS + 80);
-  }
-
-  function fillVector(el, previews) {
-    el.innerHTML = "";
-    previews.forEach((hex) => {
-      const cell = document.createElement("div");
-      cell.className = "cell locked";
-      cell.textContent = hex;
-      el.appendChild(cell);
-    });
-  }
-
-  function runMatching(scenario) {
-    if (state.screen !== "demo") return;
-    setPhase("match");
-    setStep(3);
-    $("matching-panel").hidden = false;
-    $("matching-panel").classList.add("is-live");
-    setMatchingStatus("matchingStatusRun");
-
-    const baked = window.CC_PREBAKED && window.CC_PREBAKED.vectors;
-    const previewsA = (baked && baked.a) || ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
-    const previewsB =
-      (baked && baked.b && baked.b[scenario.id]) || ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"];
-    fillVector($("vec-a"), previewsA);
-    fillVector($("vec-b"), previewsB);
-
-    const score = scenario.result_card.score;
-    const cellMs = MATCH_MS / 9;
-    for (let i = 0; i < 8; i += 1) {
-      later(() => {
-        if (state.screen !== "demo") return;
-        const a = $("vec-a").children[i];
-        const b = $("vec-b").children[i];
-        if (!a || !b) return;
-        a.classList.add("compare");
-        b.classList.add("compare");
-        const cls = score >= 70 ? "match-hi" : "match-lo";
-        a.classList.add(cls);
-        b.classList.add(cls);
-      }, cellMs * (i + 1));
-    }
-
-    later(() => {
-      if (state.screen !== "demo") return;
-      setMatchingStatus("matchingStatusDone");
-      $("btn-result").hidden = false;
-    }, MATCH_MS);
-
-    later(() => {
-      if (state.screen === "demo") goResult();
-    }, MATCH_MS + 400);
-  }
-
-  function goResult() {
+  function startRun(target, fromStage) {
     clearTimers();
-    const scenario = getScenario(state.scenarioId);
-    if (!scenario) return;
-    setPhase("result");
-    showScreen("result");
-    fillResult(scenario, true);
-  }
-
-  function fillResult(scenario, animate) {
-    const card = scenario.result_card;
-    const score = card.score;
-    const gauge = $("score-gauge");
-    const color = score >= 70 ? "#7fd6cb" : score >= 45 ? "#f4a261" : "#e07a5f";
-    gauge.style.setProperty("--gauge", color);
-    if (animate) {
-      gauge.style.setProperty("--p", "0");
-      $("score-num").textContent = "0";
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          gauge.style.setProperty("--p", String(score));
-          $("score-num").textContent = String(score);
-        });
-      });
+    state.target = target === "auto" ? "l3" : target;
+    const s = scn();
+    showScreen("run");
+    renderRunHead();
+    resetAnalyzer();
+    const chat = $("chat");
+    if (!fromStage) {
+      state.done = {};
+      chat.innerHTML = "";
+      setPhase("play");
+      s.messages.forEach((m, i) => later(() => { chat.insertAdjacentHTML("beforeend", bubbleHTML(m, false)); chat.scrollTop = chat.scrollHeight; }, i * T.msg));
+      later(() => runLock(), s.messages.length * T.msg + 300);
     } else {
-      gauge.style.setProperty("--p", String(score));
-      $("score-num").textContent = String(score);
+      chat.innerHTML = s.messages.map((m) => bubbleHTML(m, true)).join("");
+      s.log.slice(0, 6).forEach((g) => logRow(g));
+      runStage(fromStage);
     }
-
-    $("demo-value-badge").textContent = card.score_label || t("demoValueBadge");
-    const badge = $("result-badge");
-    const badgeText = (card.badge_icon || "") + " " + (state.lang === "en" ? card.badge_en : card.badge_zh);
-    badge.textContent = badgeText.trim();
-    badge.style.color = score >= 70 ? "#7fd6cb" : "#f0b4a4";
-
-    const list = $("signal-list");
-    list.innerHTML = "";
-    (card.signals || []).forEach((sig) => {
-      const li = document.createElement("li");
-      li.textContent = state.lang === "en" ? sig.en : sig.zh;
-      list.appendChild(li);
-    });
-
-    $("result-conclusion").textContent = state.lang === "en" ? card.conclusion_en : card.conclusion_zh;
-    $("result-next").textContent = card.next_step
-      ? state.lang === "en"
-        ? card.next_step.en
-        : card.next_step.zh
-      : "";
-    $("result-privacy").textContent = card.privacy_note
-      ? state.lang === "en"
-        ? card.privacy_note.en
-        : card.privacy_note.zh
-      : "";
-    const extra = card.note ? (state.lang === "en" ? card.note.en : card.note.zh) : "";
-    $("result-note-extra").textContent = extra;
-    const footer = state.kit && state.kit.meta && state.kit.meta.card_footer;
-    $("card-footer").textContent = footer ? (state.lang === "en" ? footer.en : footer.zh) : "";
+  }
+  function runLock() {
+    const s = scn();
+    setPhase("lock");
+    const els = Array.from($("chat").querySelectorAll(".msg"));
+    els.forEach((el, i) => later(() => {
+      el.classList.add("locking");
+      later(() => { el.classList.add("locked"); el.classList.remove("locking"); logRow(s.log[i % s.log.length]); }, 260);
+    }, i * T.lockEach));
+    later(() => runStage("l1"), els.length * T.lockEach + T.lockTail);
+  }
+  function nextAfter(stage) {
+    const i = ORDER.indexOf(stage);
+    const tgtI = ORDER.indexOf(state.target);
+    return i < tgtI ? ORDER[i + 1] : null;
+  }
+  function runStage(stage) {
+    if (stage === "l1" && state.done.l1) return runStage("l2");
+    if (stage === "l2" && !state.done.l1) return runStage("l1");
+    setPhase(stage);
+    const s = scn();
+    const finish = () => { state.done[stage] = true; renderStageDone(); const n = nextAfter(stage); later(() => (n ? runStage(n) : finishRun()), 350); };
+    if (stage === "l1") {
+      const a = $("vec-a").children, b = $("vec-b").children;
+      for (let i = 0; i < 8; i++) later(() => { a[i].classList.add("on"); b[i].classList.add("on"); if (i % 3 === 1 && s.result.l1.level === "high") { a[i].classList.add("hit"); } if (i % 2 === 0) logRow(s.log[(i + 6) % s.log.length]); }, i * (T.l1 / 9));
+      later(finish, T.l1);
+    } else if (stage === "l2") {
+      const rails = document.querySelectorAll(".rail");
+      const q = $("queue").children;
+      rails.forEach((r, i) => later(() => {
+        r.classList.add("on");
+        const bar = r.querySelector("i");
+        bar.style.transition = "width " + (T.l2Rail * SCALE) + "ms linear";
+        requestAnimationFrame(() => { bar.style.width = "100%"; });
+        if (q[i * 2]) q[i * 2].classList.add("gone");
+        later(() => { if (q[i * 2 + 1]) q[i * 2 + 1].classList.add("gone"); logRow(s.log[(i + 9) % s.log.length]); }, T.l2Rail / 2);
+        later(() => { r.classList.remove("on"); r.classList.add("done"); }, T.l2Rail);
+      }, i * T.l2Rail));
+      later(finish, rails.length * T.l2Rail + 100);
+    } else if (stage === "l3") {
+      for (let c = 0; c < 5; c++) later(() => { $("circuit").querySelectorAll('[data-c="' + c + '"]').forEach((el) => el.classList.add("on")); }, c * (T.l3 / 5));
+      later(() => $("proof-stamp").classList.add("show"), T.l3);
+      later(finish, T.l3 + T.stamp);
+    }
+  }
+  function finishRun() {
+    setPhase("done");
+    later(() => { showScreen("result"); fillResult(true); }, T.toResult);
   }
 
-  function otherScenario() {
-    const ids = ((state.kit && state.kit.scenarios) || []).map((s) => s.id);
-    const i = ids.indexOf(state.scenarioId);
-    return ids[(i + 1) % ids.length];
+  /* result */
+  function fillResult(animate) {
+    const s = scn();
+    const r = s.result;
+    const deep = !!state.done.l2;
+    const score = deep ? r.l2.score : r.l1.score;
+    const level = deep ? r.l2.level : r.l1.level;
+    $("result-scn").textContent = L(s, "title") + "・" + L(s, "context");
+    const fill = $("gauge-fill");
+    const C = 527.8;
+    fill.style.stroke = level === "high" ? "var(--risk-high)" : level === "mid" ? "var(--risk-mid)" : "var(--risk-low)";
+    if (animate) {
+      fill.style.transition = "none"; fill.style.strokeDashoffset = C;
+      requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transition = ""; fill.style.strokeDashoffset = C * (1 - score / 100); }));
+      const num = $("score-num"); const t0 = performance.now(); const dur = 1100 * SCALE;
+      const step = (now) => { const p = Math.min(1, (now - t0) / dur); num.textContent = Math.round(score * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    } else { fill.style.strokeDashoffset = C * (1 - score / 100); $("score-num").textContent = score; }
+    const lv = $("result-level");
+    lv.className = "level " + level;
+    lv.textContent = t(level === "high" ? "levelHigh" : level === "mid" ? "levelMid" : "levelLow");
+    const tiers = [["l1", "L1"], ["l2", "L2 FHE"], ["l3", "L3 ZKP"]];
+    $("tier-chips").innerHTML = tiers.map(([k, n]) => '<li class="' + (state.done[k] ? "done" : "") + (k === "l3" ? " gold" : "") + '">' + (state.done[k] ? "✓ " : "") + n + "</li>").join("");
+    const chipCls = level === "low" ? "low" : "high";
+    const labels = r.l1.labels.map((x) => ({ x, d: false })).concat(deep ? r.l2.labels.map((x) => ({ x, d: true })) : []);
+    $("risk-chips").innerHTML = labels.map((o) => '<li class="' + chipCls + '">' + esc(LL(o.x)) + (o.d ? " <em>L2</em>" : "") + "</li>").join("");
+    const sigs = r.l1.signals.map((x) => ({ x, d: false })).concat(deep ? r.l2.signals.map((x) => ({ x, d: true })) : []);
+    $("signal-list").innerHTML = sigs.map((o, i) => {
+      const ref = o.x.ref && o.x.ref.length ? "<small>" + esc(t("refPrefix")) + o.x.ref.join(state.lang === "en" ? ", " : "、") + esc(t("refSuffix")) + "</small>" : "";
+      return '<li style="animation-delay:' + (animate ? i * 0.12 : 0) + 's">' + (o.d ? "<em>L2</em> " : "") + "<span>" + esc(LL(o.x)) + "</span>" + ref + "</li>";
+    }).join("");
+    $("result-conclusion").textContent = LL(r.conclusion);
+    $("result-next").textContent = LL(r.next);
+    const badge = $("zkp-badge");
+    const on = !!state.done.l3;
+    badge.classList.toggle("active", on);
+    $("zkp-badge-label").textContent = on ? t("zkpBadge") : t("zkpBadgeOff");
+    $("zkp-badge-hint").textContent = on ? t("zkpBadgeHint") : t("tierOptL3");
+    badge.setAttribute("aria-haspopup", on ? "dialog" : "false");
+    $("zkp-id").textContent = s.proof_id;
+    const up = $("upgrade-row");
+    up.innerHTML = "";
+    if (!state.done.l2) up.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-upgrade" data-up="l2">' + icon("layers") + esc(t("upgradeL2")) + "</button>");
+    if (!state.done.l3) up.insertAdjacentHTML("beforeend", '<button type="button" class="btn btn-upgrade gold" data-up="l3">' + esc(t("addL3")) + "</button>");
+    up.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => upgrade(b.dataset.up)));
+    up.querySelectorAll("svg").forEach((s2) => { s2.style.width = "20px"; s2.style.height = "20px"; });
   }
+  function upgrade(to) { startRun(to, state.done.l2 ? "l3" : "l2"); }
 
-  function skipToAnalysis() {
-    const scenario = getScenario(state.scenarioId);
-    if (!scenario || state.phase !== "play") return;
-    const startedAt = state.startedAt;
-    const durationMs = state.durationMs;
+  /* events */
+  $("cta-start").addEventListener("click", openPick);
+  $("nav-sandbox").addEventListener("click", openPick);
+  $("btn-pick-back").addEventListener("click", () => showScreen("landing"));
+  document.querySelectorAll("#tier-seg button").forEach((b) => b.addEventListener("click", () => { state.tier = b.dataset.tier; renderChoices(); renderTierHint(); }));
+  $("tier-seg").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const btns = Array.from(document.querySelectorAll("#tier-seg button"));
+    let i = btns.findIndex((b) => b.dataset.tier === state.tier) + (e.key === "ArrowRight" ? 1 : -1);
+    i = (i + btns.length) % btns.length; state.tier = btns[i].dataset.tier; renderChoices(); renderTierHint(); btns[i].focus();
+  });
+  $("btn-start").addEventListener("click", () => startRun(state.tier, null));
+  $("btn-skip").addEventListener("click", () => {
     clearTimers();
-    state.startedAt = startedAt;
-    state.durationMs = durationMs;
-    state.running = true;
-    state.raf = requestAnimationFrame(tick);
-    runLock(scenario);
-  }
+    ORDER.slice(0, ORDER.indexOf(state.target) + 1).forEach((k) => (state.done[k] = true));
+    showScreen("result"); fillResult(true);
+  });
+  $("btn-replay").addEventListener("click", () => startRun(state.target, null));
+  $("btn-other").addEventListener("click", () => openPick());
+  $("btn-home").addEventListener("click", () => { clearTimers(); showScreen("landing"); });
+  $("zkp-badge").addEventListener("click", () => {
+    if (state.done.l3) { $("zkp-dialog").showModal(); $("zkp-close").focus(); }
+    else upgrade("l3");
+  });
+  $("btn-zh").addEventListener("click", () => { state.lang = "zh"; applyCopy(); });
+  $("btn-en").addEventListener("click", () => { state.lang = "en"; applyCopy(); });
 
-  $("cta-trial").addEventListener("click", () => {
-    clearTimers();
-    showScreen("scenario");
-    renderScenarioPick();
-  });
-  $("btn-back-landing").addEventListener("click", () => {
-    clearTimers();
-    showScreen("landing");
-  });
-  $("btn-skip").addEventListener("click", () => skipToAnalysis());
-  $("btn-result").addEventListener("click", goResult);
-  $("btn-replay").addEventListener("click", () => startDemo(state.scenarioId));
-  $("btn-other").addEventListener("click", () => startDemo(otherScenario()));
-  $("btn-home").addEventListener("click", () => {
-    clearTimers();
-    state.scenarioId = null;
-    setPhase("idle");
-    showScreen("landing");
-  });
-  $("btn-zh").addEventListener("click", () => {
-    state.lang = "zh";
-    applyCopy();
-  });
-  $("btn-en").addEventListener("click", () => {
-    state.lang = "en";
-    applyCopy();
-  });
-
+  document.body.dataset.screen = "landing";
   applyCopy();
-
-  fetch(DATA_URL)
-    .then((res) => {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json();
-    })
-    .then((kit) => {
-      state.kit = kit;
-      renderScenarioPick();
-    })
-    .catch((err) => {
-      const el = document.querySelector(".hero") || document.getElementById("main");
-      const p = document.createElement("p");
-      p.className = "fine-print";
-      p.textContent = t("loadError") + " " + (err && err.message ? err.message : "");
-      el.appendChild(p);
-    });
+  window.__cc = { state, startRun, openPick, fillResult, showScreen };
 })();
